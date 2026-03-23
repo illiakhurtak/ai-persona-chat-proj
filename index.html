@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="uk">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Persona Chat</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .chat-container {
+            width: 100%;
+            max-width: 500px;
+            background-color: #1e1e1e;
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            height: 80vh;
+            overflow: hidden;
+        }
+
+        .header {
+            background-color: #2c2c2c;
+            padding: 12px 16px;
+            text-align: center;
+            border-bottom: 1px solid #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Стилі для вибору персонажа */
+        .persona-select {
+            background-color: #1e1e1e;
+            color: #bb86fc;
+            border: 1px solid #bb86fc;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 16px;
+            font-weight: bold;
+            outline: none;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .persona-select:hover {
+            background-color: #333;
+        }
+
+        .messages {
+            flex-grow: 1;
+            padding: 16px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .message {
+            padding: 10px 14px;
+            border-radius: 18px;
+            max-width: 80%;
+            line-height: 1.4;
+            word-wrap: break-word;
+        }
+
+        .user-msg {
+            background-color: #bb86fc;
+            color: #000;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+
+        .bot-msg {
+            background-color: #333;
+            color: #e0e0e0;
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+        }
+
+        .system-msg {
+            background-color: transparent;
+            color: #888;
+            font-size: 0.85em;
+            align-self: center;
+            text-align: center;
+        }
+
+        .input-area {
+            display: flex;
+            padding: 16px;
+            background-color: #2c2c2c;
+            border-top: 1px solid #333;
+        }
+
+        input {
+            flex-grow: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 24px;
+            background-color: #444;
+            color: #fff;
+            outline: none;
+            padding-left: 16px;
+        }
+
+        button {
+            background-color: #bb86fc;
+            color: #000;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 24px;
+            margin-left: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            background-color: #9965f4;
+        }
+
+        /* Контейнер для статусів RAG та друку */
+        .status-container {
+            font-size: 0.8em;
+            color: #aaa;
+            align-self: flex-start;
+            margin-left: 16px;
+            margin-top: -8px;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            padding-bottom: 8px;
+        }
+
+        .rag-pulse {
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 0.5;
+            }
+
+            50% {
+                opacity: 1;
+                color: #bb86fc;
+            }
+
+            100% {
+                opacity: 0.5;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="chat-container">
+        <div class="header">
+            <select id="persona-select" class="persona-select" onchange="changePersona()">
+                <option value="Стелла">Стелла 😈</option>
+                <option value="Ліліт">Ліліт 🔮</option>
+            </select>
+        </div>
+
+        <div class="messages" id="chat-box"></div>
+
+        <div class="status-container" id="status-container">
+            <div id="rag-status" class="rag-pulse">🔍 Шукаю в пам'яті...</div>
+            <div id="typing-status" style="display: none;">✍️ Формулює відповідь...</div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="user-input" placeholder="Напиши повідомлення..." onkeypress="handleEnter(event)">
+            <button onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        const userId = "user_" + Math.floor(Math.random() * 10000);
+        let currentPersona = "Стелла";
+
+        // Функція для зміни персонажа та очищення чату
+        function changePersona() {
+            const select = document.getElementById("persona-select");
+            currentPersona = select.value;
+            const chatBox = document.getElementById("chat-box");
+
+            chatBox.innerHTML += `<div class="message system-msg">--- Ви підійшли до ${currentPersona} ---</div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById("user-input");
+            const chatBox = document.getElementById("chat-box");
+            const statusContainer = document.getElementById("status-container");
+            const ragStatus = document.getElementById("rag-status");
+            const typingStatus = document.getElementById("typing-status");
+            const text = input.value.trim();
+
+            if (!text) return;
+
+            // 1. Показуємо репліку юзера
+            chatBox.innerHTML += `<div class="message user-msg">${text}</div>`;
+            input.value = "";
+            chatBox.scrollTop = chatBox.scrollHeight;
+
+            // 2. Вмикаємо анімацію RAG
+            statusContainer.style.display = "flex";
+            ragStatus.style.display = "block";
+            typingStatus.style.display = "none";
+            ragStatus.innerHTML = `🔍 ${currentPersona} перевіряє спогади (RAG)...`;
+
+            // Імітуємо перехід від пошуку RAG до генерації тексту
+            // (В реальності RAG займає мілісекунди, тому робимо штучну затримку для краси UI)
+            setTimeout(() => {
+                ragStatus.innerHTML = `✅ Контекст знайдено!`;
+                ragStatus.classList.remove("rag-pulse");
+                typingStatus.style.display = "block";
+                typingStatus.innerHTML = `✍️ ${currentPersona} формулює відповідь...`;
+            }, 800);
+
+            try {
+                // 3. Відправляємо запит БЕЗ persona_prompt!
+                const response = await fetch("http://127.0.0.1:5001/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        message: text,
+                        persona: {
+                            name: currentPersona
+                        }
+                    })
+                });
+
+                const data = await response.json();
+
+                // 4. Вимикаємо статуси та показуємо відповідь
+                statusContainer.style.display = "none";
+                ragStatus.classList.add("rag-pulse"); // повертаємо клас для наступного разу
+
+                if (response.ok && data.reply) {
+                    chatBox.innerHTML += `<div class="message bot-msg">${data.reply.replace(/\n/g, '<br>')}</div>`;
+                } else {
+                    chatBox.innerHTML += `<div class="message bot-msg" style="color: #ff5555;">Помилка: ${JSON.stringify(data)}</div>`;
+                }
+            } catch (error) {
+                statusContainer.style.display = "none";
+                chatBox.innerHTML += `<div class="message bot-msg" style="color: #ff5555;">Помилка з'єднання з сервером.</div>`;
+            }
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function handleEnter(e) { if (e.key === 'Enter') sendMessage(); }
+    </script>
+
+</body>
+
+</html>
